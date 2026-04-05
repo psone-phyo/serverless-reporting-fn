@@ -4,14 +4,24 @@ declare(strict_types=1);
 
 final class AuthorizationException extends RuntimeException
 {
-    public function __construct(string $message, private readonly int $statusCode)
+    private $statusCode;
+    private $context;
+
+    public function __construct(string $message, int $statusCode, array $context = [])
     {
         parent::__construct($message);
+        $this->statusCode = $statusCode;
+        $this->context = $context;
     }
 
     public function getStatusCode(): int
     {
         return $this->statusCode;
+    }
+
+    public function getContext(): array
+    {
+        return $this->context;
     }
 }
 
@@ -62,10 +72,10 @@ function verifyRequestSignature(array $args): void
         throw new AuthorizationException('Missing X-Timestamp header.', 401);
     }
 
-    $requestTime = parseSignatureTimestamp($timestampHeader);
+    $requestTimestamp = parseSignatureTimestamp($timestampHeader);
     $ttlSeconds = max(1, (int)(getenv('REPORT_SIGNATURE_TTL_SECONDS') ?: 300));
-    $now = new DateTimeImmutable('now', new DateTimeZone(getSignatureTimezone()));
-    $ageSeconds = abs($now->getTimestamp() - $requestTime->getTimestamp());
+    $nowTimestamp = time();
+    $ageSeconds = abs($nowTimestamp - $requestTimestamp);
 
     if ($ageSeconds > $ttlSeconds) {
         throw new AuthorizationException('Request timestamp is expired.', 401);
@@ -76,24 +86,54 @@ function verifyRequestSignature(array $args): void
     $expected = hash_hmac('sha256', $payloadToSign, $secret);
 
     if (!hash_equals($expected, trim($signature))) {
-        throw new AuthorizationException('Invalid request signature.', 401);
+        throw new AuthorizationException('Invalid request signature.', 401, buildSignatureDebugContext(
+            $timestampHeader,
+            $signature,
+            $expected,
+            $rawBody,
+            $payloadToSign,
+            $headers
+        ));
     }
 }
 
-function parseSignatureTimestamp(string $timestampHeader): DateTimeImmutable
+function parseSignatureTimestamp(string $timestampHeader): int
 {
-    $timezone = new DateTimeZone(getSignatureTimezone());
-    $timestamp = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $timestampHeader, $timezone);
-    $errors = DateTimeImmutable::getLastErrors();
-
-    if ($timestamp === false || (($errors['warning_count'] ?? 0) > 0) || (($errors['error_count'] ?? 0) > 0)) {
-        throw new AuthorizationException('Invalid X-Timestamp format. Use Y-m-d H:i:s in Asia/Yangon time.', 401);
+    if (!preg_match('/^\d{10}$/', trim($timestampHeader))) {
+        throw new AuthorizationException('Invalid X-Timestamp format. Use a 10-digit Unix timestamp.', 401);
     }
 
-    return $timestamp;
+    return (int)trim($timestampHeader);
 }
 
-function getSignatureTimezone(): string
+function shouldExposeSignatureDebug(): bool
 {
-    return (string)(getenv('REPORT_SIGNATURE_TIMEZONE') ?: 'Asia/Yangon');
+    $value = strtolower(trim((string)(getenv('REPORT_SIGNATURE_DEBUG') ?: 'true')));
+
+    return in_array($value, ['1', 'true', 'yes', 'on'], true);
+}
+
+function buildSignatureDebugContext(
+    string $timestampHeader,
+    ?string $receivedSignature,
+    string $expectedSignature,
+    string $rawBody,
+    string $payloadToSign,
+    array $headers
+): array {
+    if (!shouldExposeSignatureDebug()) {
+        return [];
+    }
+
+    return [
+        'received_signature' => trim((string)$receivedSignature),
+        'expected_signature' => $expectedSignature,
+        'timestamp_header' => $timestampHeader,
+        'server_now_timestamp' => time(),
+        'raw_body_length' => strlen($rawBody),
+        'raw_body_sha256' => hash('sha256', $rawBody),
+        'payload_to_sign_sha256' => hash('sha256', $payloadToSign),
+        'raw_body_preview' => substr($rawBody, 0, 500),
+        'headers' => $headers,
+    ];
 }

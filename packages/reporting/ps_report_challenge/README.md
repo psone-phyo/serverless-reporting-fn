@@ -36,7 +36,6 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - `ALLOWED_IPS`
 - `REPORT_SIGNATURE_SECRET`
 - `REPORT_SIGNATURE_TTL_SECONDS`
-- `REPORT_SIGNATURE_TIMEZONE`
 
 ## Request Shape
 
@@ -83,10 +82,10 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - `X-Timestamp`
 - `X-Signature`
 
-`X-Timestamp` must use Myanmar time in this format:
+`X-Timestamp` must be a Unix timestamp:
 
 ```text
-YYYY-MM-DD HH:MM:SS
+1775398028
 ```
 
 The signature payload is:
@@ -100,8 +99,6 @@ The digest is:
 ```php
 hash_hmac('sha256', $payloadToSign, $secret)
 ```
-
-The server reads timezone from `REPORT_SIGNATURE_TIMEZONE` and defaults to `Asia/Yangon`.
 
 ## File Structure
 

@@ -64,7 +64,7 @@ function mapRowToCsvLine(array $row, array $columns): array
     $line = [];
 
     foreach ($columns as $column) {
-        $line[] = formatCsvValue($row[(string)$column['key']] ?? '');
+        $line[] = formatCsvValue(resolveColumnDisplayValue($row, $column));
     }
 
     return $line;
@@ -83,21 +83,26 @@ function buildGroupSummaryRows(array $section, array $datasetRows): array
             $groups[$groupKey] = [];
 
             foreach ($columns as $column) {
-                $columnKey = (string)$column['key'];
-                $groups[$groupKey][$columnKey] = isSummedColumn($column) ? 0 : ($row[$columnKey] ?? '');
+                $columnKey = getColumnStorageKey($column);
+                $groups[$groupKey][$columnKey] = isSummedColumn($column)
+                    ? 0
+                    : resolveColumnDisplayValue($row, $column);
             }
         }
 
         foreach ($columns as $column) {
-            $columnKey = (string)$column['key'];
+            $columnKey = getColumnStorageKey($column);
 
             if (isSummedColumn($column)) {
-                $groups[$groupKey][$columnKey] += toNumeric($row[$columnKey] ?? 0);
+                $groups[$groupKey][$columnKey] += resolveColumnNumericValue($row, $column);
                 continue;
             }
 
-            if (($groups[$groupKey][$columnKey] ?? '') === '' && array_key_exists($columnKey, $row)) {
-                $groups[$groupKey][$columnKey] = $row[$columnKey];
+            if (($groups[$groupKey][$columnKey] ?? '') === '') {
+                $resolvedValue = resolveColumnDisplayValue($row, $column);
+                if ($resolvedValue !== '' && $resolvedValue !== null) {
+                    $groups[$groupKey][$columnKey] = $resolvedValue;
+                }
             }
         }
     }
@@ -131,10 +136,9 @@ function buildTotalRow(array $rows, array $columns, array $totalConfig): array
         }
 
         $sum = 0;
-        $key = (string)$column['key'];
 
         foreach ($rows as $row) {
-            $sum += toNumeric($row[$key] ?? 0);
+            $sum += resolveColumnNumericValue($row, $column);
         }
 
         $line[$index] = normalizeNumericOutput($sum);
@@ -184,4 +188,100 @@ function formatCsvValue($value)
     }
 
     return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+}
+
+function resolveColumnDisplayValue(array $row, array $column)
+{
+    if (hasColumnCalculation($column)) {
+        return normalizeNumericOutput(resolveColumnNumericValue($row, $column));
+    }
+
+    $value = resolveColumnBaseValue($row, $column);
+
+    if (isset($column['enum']) && is_array($column['enum'])) {
+        $lookupKey = is_bool($value) ? (int)$value : (string)$value;
+
+        if (array_key_exists($lookupKey, $column['enum'])) {
+            return $column['enum'][$lookupKey];
+        }
+
+        if (array_key_exists($value, $column['enum'])) {
+            return $column['enum'][$value];
+        }
+    }
+
+    return $value;
+}
+
+function resolveColumnNumericValue(array $row, array $column): float
+{
+    $result = hasMultiplyOperation($column)
+        ? resolveMultiplyValue($row, $column['multiply'])
+        : toNumeric(resolveColumnBaseValue($row, $column, 0));
+
+    foreach (($column['add'] ?? []) as $field) {
+        $result += toNumeric(resolveFieldValue($row, (string)$field, 0));
+    }
+
+    foreach (($column['subtract'] ?? []) as $field) {
+        $result -= toNumeric(resolveFieldValue($row, (string)$field, 0));
+    }
+
+    return $result;
+}
+
+function resolveColumnBaseValue(array $row, array $column, $default = '')
+{
+    $key = isset($column['key']) ? trim((string)$column['key']) : '';
+    $value = $key !== '' ? resolveFieldValue($row, $key, null) : null;
+
+    if (($value === null || $value === '') && isset($column['fallback'])) {
+        $fallbackKey = trim((string)$column['fallback']);
+        if ($fallbackKey !== '') {
+            return resolveFieldValue($row, $fallbackKey, $default);
+        }
+    }
+
+    if ($value === null || $value === '') {
+        return $default;
+    }
+
+    return $value;
+}
+
+function resolveFieldValue(array $row, string $field, $default = '')
+{
+    return array_key_exists($field, $row) ? $row[$field] : $default;
+}
+
+function hasColumnCalculation(array $column): bool
+{
+    return hasMultiplyOperation($column)
+        || (isset($column['add']) && is_array($column['add']) && $column['add'] !== [])
+        || (isset($column['subtract']) && is_array($column['subtract']) && $column['subtract'] !== []);
+}
+
+function hasMultiplyOperation(array $column): bool
+{
+    return isset($column['multiply']) && is_array($column['multiply']) && count($column['multiply']) >= 2;
+}
+
+function resolveMultiplyValue(array $row, array $fields): float
+{
+    $result = 1.0;
+
+    foreach ($fields as $field) {
+        $result *= toNumeric(resolveFieldValue($row, (string)$field, 0));
+    }
+
+    return $result;
+}
+
+function getColumnStorageKey(array $column): string
+{
+    if (isset($column['key']) && trim((string)$column['key']) !== '') {
+        return trim((string)$column['key']);
+    }
+
+    return trim((string)($column['header'] ?? 'column'));
 }

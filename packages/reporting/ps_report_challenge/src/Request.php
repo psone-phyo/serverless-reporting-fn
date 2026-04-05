@@ -20,32 +20,78 @@ function parseReportRequest(array $args): array
         throw new InvalidArgumentException('Request payload must be an object.');
     }
 
-    return $payload;
+    return extractBusinessPayload($payload);
 }
 
 function extractRawRequestBody(array $args): string
 {
-    if (isset($args['body']) && is_string($args['body'])) {
-        return $args['body'];
-    }
-
     $payload = $args['body'] ?? $args['request'] ?? $args;
 
     if (is_string($payload)) {
-        return $payload;
+        $decoded = json_decode($payload, true);
+
+        if (!is_array($decoded)) {
+            throw new InvalidArgumentException('Request body must be valid JSON.');
+        }
+
+        $payload = $decoded;
     }
 
     if (!is_array($payload)) {
         throw new InvalidArgumentException('Request payload must be an object.');
     }
 
-    $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $encoded = json_encode(
+        canonicalizePayloadForSignature(extractBusinessPayload($payload)),
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+    );
 
     if ($encoded === false) {
         throw new InvalidArgumentException('Unable to serialize request payload for signature verification.');
     }
 
     return $encoded;
+}
+
+function extractBusinessPayload(array $payload): array
+{
+    if (isset($payload['request']) && is_array($payload['request'])) {
+        return extractBusinessPayload($payload['request']);
+    }
+
+    $allowedKeys = ['file_name', 'format', 'datasets', 'sections'];
+    $filtered = [];
+
+    foreach ($allowedKeys as $key) {
+        if (array_key_exists($key, $payload)) {
+            $filtered[$key] = $payload[$key];
+        }
+    }
+
+    return $filtered;
+}
+
+function canonicalizePayloadForSignature($value)
+{
+    if (!is_array($value)) {
+        return $value;
+    }
+
+    if (array_is_list($value)) {
+        foreach ($value as $index => $item) {
+            $value[$index] = canonicalizePayloadForSignature($item);
+        }
+
+        return $value;
+    }
+
+    ksort($value);
+
+    foreach ($value as $key => $item) {
+        $value[$key] = canonicalizePayloadForSignature($item);
+    }
+
+    return $value;
 }
 
 function extractRequestHeaders(array $args): array
@@ -157,6 +203,29 @@ function validateReportRequest(array $request): void
 
         if (!isset($section['columns']) || !is_array($section['columns']) || $section['columns'] === []) {
             throw new InvalidArgumentException("Section at index {$index} must include columns.");
+        }
+
+        foreach ($section['columns'] as $columnIndex => $column) {
+            if (!is_array($column)) {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} must be an object.");
+            }
+
+            $hasKey = isset($column['key']) && trim((string)$column['key']) !== '';
+            $hasMultiply = isset($column['multiply']) && is_array($column['multiply']) && count($column['multiply']) >= 2;
+
+            if (!$hasKey && !$hasMultiply) {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} must define key or multiply.");
+            }
+
+            foreach (['add', 'subtract'] as $operationKey) {
+                if (isset($column[$operationKey]) && !is_array($column[$operationKey])) {
+                    throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} field {$operationKey} must be an array.");
+                }
+            }
+
+            if (isset($column['enum']) && !is_array($column['enum'])) {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} field enum must be an object.");
+            }
         }
 
         $type = (string)($section['type'] ?? 'table');

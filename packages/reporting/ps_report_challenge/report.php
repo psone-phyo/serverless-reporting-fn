@@ -43,10 +43,17 @@ function main(array $args): array
             'format' => $request['format'],
         ]);
     } catch (AuthorizationException $e) {
-        return webResponse($e->getStatusCode(), [
+        $payload = [
             'success' => false,
             'error' => $e->getMessage(),
-        ]);
+        ];
+
+        $context = $e->getContext();
+        if ($context !== []) {
+            $payload['debug'] = $context;
+        }
+
+        return webResponse($e->getStatusCode(), $payload);
     } catch (InvalidArgumentException $e) {
         return webResponse(400, [
             'success' => false,
