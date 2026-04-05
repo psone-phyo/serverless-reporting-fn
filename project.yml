@@ -1,0 +1,29 @@
+parameters: {}
+environment: {}
+packages:
+    - name: reporting
+      shared: false
+      environment: {}
+      parameters: {}
+      annotations: {}
+      functions:
+        - name: ps_report_challenge
+          binary: false
+          main: ""
+          runtime: php:8.2
+          web: true
+          webSecure: false
+          parameters: {}
+          environment: {}
+          annotations: {}
+          limits: {}
+        - name: ps_export_python
+          binary: false
+          main: ""
+          runtime: python:default
+          web: true
+          webSecure: false
+          parameters: {}
+          environment: {}
+          annotations: {}
+          limits: {}

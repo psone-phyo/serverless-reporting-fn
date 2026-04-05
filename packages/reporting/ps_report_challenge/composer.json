@@ -1,0 +1,8 @@
+{
+  "name": "reporting/ps-report-challenge",
+  "description": "Serverless SQL-to-CSV export function in PHP",
+  "type": "project",
+  "require": {
+    "aws/aws-sdk-php": "^3.337"
+  }
+}
