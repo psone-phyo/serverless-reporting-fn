@@ -3,7 +3,7 @@
         'name' => 'reporting/ps-report-challenge',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'ae173e4da5509544f8227df488b20297f16e57b9',
+        'reference' => '1e36fb2412c04a0ed617458893be714a4a13eb60',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -64,6 +64,15 @@
             'aliases' => array(),
             'dev_requirement' => false,
         ),
+        'phpmailer/phpmailer' => array(
+            'pretty_version' => 'v6.12.0',
+            'version' => '6.12.0.0',
+            'reference' => 'd1ac35d784bf9f5e61b424901d5a014967f15b12',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../phpmailer/phpmailer',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
         'psr/http-client' => array(
             'pretty_version' => '1.0.3',
             'version' => '1.0.3.0',
@@ -121,7 +130,7 @@
         'reporting/ps-report-challenge' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'ae173e4da5509544f8227df488b20297f16e57b9',
+            'reference' => '1e36fb2412c04a0ed617458893be714a4a13eb60',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

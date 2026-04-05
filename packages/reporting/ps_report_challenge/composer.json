@@ -3,6 +3,7 @@
   "description": "Serverless SQL-to-CSV export function in PHP",
   "type": "project",
   "require": {
-    "aws/aws-sdk-php": "^3.337"
+    "aws/aws-sdk-php": "^3.337",
+    "phpmailer/phpmailer": "^6.9"
   }
 }

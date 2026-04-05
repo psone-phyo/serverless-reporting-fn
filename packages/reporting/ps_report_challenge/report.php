@@ -13,6 +13,7 @@ require_once __DIR__ . '/src/Request.php';
 require_once __DIR__ . '/src/Database.php';
 require_once __DIR__ . '/src/CsvReportBuilder.php';
 require_once __DIR__ . '/src/R2Uploader.php';
+require_once __DIR__ . '/src/Mailer.php';
 
 function main(array $args): array
 {
@@ -33,15 +34,22 @@ function main(array $args): array
 
         buildCsvReport($filePath, $request, $datasets);
         $url = uploadReportToR2($filePath, $fileName);
+        $mailResult = sendReportEmailsIfRequested($request, $fileName, $url);
 
-        return webResponse(200, [
+        $response = [
             'success' => true,
             'file' => $fileName,
             'url' => $url,
             'dataset_counts' => buildDatasetCounts($datasets),
             'section_count' => count($request['sections']),
             'format' => $request['format'],
-        ]);
+        ];
+
+        if ($mailResult !== null) {
+            $response['mail'] = $mailResult;
+        }
+
+        return webResponse(200, $response);
     } catch (AuthorizationException $e) {
         $payload = [
             'success' => false,

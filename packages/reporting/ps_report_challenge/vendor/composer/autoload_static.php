@@ -27,6 +27,7 @@ class ComposerStaticInit6333734ae4a8d1e358e51a74246c7737
         array (
             'Psr\\Http\\Message\\' => 17,
             'Psr\\Http\\Client\\' => 16,
+            'PHPMailer\\PHPMailer\\' => 20,
         ),
         'J' =>
         array (
@@ -65,6 +66,10 @@ class ComposerStaticInit6333734ae4a8d1e358e51a74246c7737
         'Psr\\Http\\Client\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/http-client/src',
+        ),
+        'PHPMailer\\PHPMailer\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/phpmailer/phpmailer/src',
         ),
         'JmesPath\\' =>
         array (

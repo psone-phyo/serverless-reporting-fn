@@ -59,7 +59,7 @@ function extractBusinessPayload(array $payload): array
         return extractBusinessPayload($payload['request']);
     }
 
-    $allowedKeys = ['file_name', 'format', 'datasets', 'sections'];
+    $allowedKeys = ['file_name', 'format', 'datasets', 'sections', 'mail'];
     $filtered = [];
 
     foreach ($allowedKeys as $key) {
@@ -235,6 +235,33 @@ function validateReportRequest(array $request): void
 
         if ($type === 'group_summary' && (!isset($section['group_by']) || !is_string($section['group_by']) || $section['group_by'] === '')) {
             throw new InvalidArgumentException("Group summary section at index {$index} must include group_by.");
+        }
+    }
+
+    if (isset($request['mail'])) {
+        validateMailRequest($request['mail']);
+    }
+}
+
+function validateMailRequest($mail): void
+{
+    if (!is_array($mail)) {
+        throw new InvalidArgumentException('mail must be an object.');
+    }
+
+    if (!isset($mail['to']) || !is_array($mail['to']) || $mail['to'] === []) {
+        throw new InvalidArgumentException('mail.to must be a non-empty array of email addresses.');
+    }
+
+    foreach ($mail['to'] as $index => $email) {
+        if (!is_scalar($email) || !filter_var(trim((string)$email), FILTER_VALIDATE_EMAIL)) {
+            throw new InvalidArgumentException("mail.to entry at index {$index} must be a valid email address.");
+        }
+    }
+
+    foreach (['subject', 'body'] as $field) {
+        if (isset($mail[$field]) && !is_scalar($mail[$field])) {
+            throw new InvalidArgumentException("mail.{$field} must be a string.");
         }
     }
 }

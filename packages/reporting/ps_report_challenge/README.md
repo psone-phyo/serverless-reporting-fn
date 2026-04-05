@@ -12,6 +12,7 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - Add total rows for columns marked with `"total": "sum"`
 - Protect requests with IP whitelist and HMAC signature verification
 - Upload the generated CSV to R2
+- Optionally email the public report URL through SMTP, including Brevo SMTP
 
 ## Current Limitations
 
@@ -36,6 +37,14 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - `ALLOWED_IPS`
 - `REPORT_SIGNATURE_SECRET`
 - `REPORT_SIGNATURE_TTL_SECONDS`
+- `MAIL_HOST`
+- `MAIL_PORT`
+- `MAIL_USERNAME`
+- `MAIL_PASSWORD`
+- `MAIL_ENCRYPTION`
+- `MAIL_FROM_ADDRESS`
+- `MAIL_FROM_NAME`
+- `MAIL_SMTP_DEBUG`
 
 ## Request Shape
 
@@ -67,6 +76,18 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
       }
     }
   ]
+}
+```
+
+Optional mail block:
+
+```json
+{
+  "mail": {
+    "to": ["team@example.com", "owner@example.com"],
+    "subject": "Customer Balance Report",
+    "body": "The latest customer balance report is ready."
+  }
 }
 ```
 
@@ -110,3 +131,20 @@ hash_hmac('sha256', $payloadToSign, $secret)
 - `src/Database.php`
 - `src/CsvReportBuilder.php`
 - `src/R2Uploader.php`
+- `src/Mailer.php`
+
+## Mail Notes
+
+This package now sends email using SMTP credentials. Brevo SMTP works with settings like:
+
+```text
+MAIL_HOST=smtp-relay.brevo.com
+MAIL_PORT=587
+MAIL_USERNAME=your-brevo-smtp-username
+MAIL_PASSWORD=your-brevo-smtp-password
+MAIL_ENCRYPTION=tls
+MAIL_FROM_ADDRESS=your-sender@example.com
+MAIL_FROM_NAME=Report Service
+```
+
+`MAIL_SMTP_DEBUG=true` can be used temporarily for SMTP troubleshooting.
