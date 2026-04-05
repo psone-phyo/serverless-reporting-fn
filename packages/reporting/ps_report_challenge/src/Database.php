@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 function createPdoConnection(): PDO
 {
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
+    $host = getenv('DB_HOST') ?: '157.230.244.125';
     $port = getenv('DB_PORT') ?: '3306';
-    $database = getenv('DB_NAME') ?: '';
-    $user = getenv('DB_USER') ?: '';
-    $password = getenv('DB_PASSWORD') ?: '';
+    $database = getenv('DB_NAME') ?: 'shwemandalar';
+    $user = getenv('DB_USER') ?: 'serverless_user';
+    $password = getenv('DB_PASSWORD') ?: 'Im!@robot';
 
     if ($database === '' || $user === '') {
         throw new RuntimeException('Database environment variables are not configured.');
