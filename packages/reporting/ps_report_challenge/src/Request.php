@@ -231,6 +231,14 @@ function validateReportRequest(array $request): void
             if ($hasExtract) {
                 validateColumnExtractConfig($column['extract'], $index, $columnIndex);
             }
+
+            if (array_key_exists('total', $column)) {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} field total is no longer supported. Use summary_rows instead.");
+            }
+
+            if (isset($column['aggregate']) && $column['aggregate'] !== 'sum') {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} field aggregate currently only supports value sum.");
+            }
         }
 
         $type = (string)($section['type'] ?? 'table');
@@ -241,10 +249,70 @@ function validateReportRequest(array $request): void
         if ($type === 'group_summary' && (!isset($section['group_by']) || !is_string($section['group_by']) || $section['group_by'] === '')) {
             throw new InvalidArgumentException("Group summary section at index {$index} must include group_by.");
         }
+
+        if (isset($section['total_row']) || isset($section['totals'])) {
+            throw new InvalidArgumentException("Section at index {$index} field total_row/totals is no longer supported. Use summary_rows instead.");
+        }
+
+        if (isset($section['summary_rows'])) {
+            validateSummaryRowsConfig($section['summary_rows'], $section['columns'], $index);
+        }
     }
 
     if (isset($request['mail'])) {
         validateMailRequest($request['mail']);
+    }
+}
+
+function validateSummaryRowsConfig($summaryRows, array $columns, int $sectionIndex): void
+{
+    if (!is_array($summaryRows) || $summaryRows === []) {
+        throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows must be a non-empty array.");
+    }
+
+    $maxColumnIndex = count($columns) - 1;
+
+    foreach ($summaryRows as $rowIndex => $summaryRow) {
+        if (!is_array($summaryRow)) {
+            throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} must be an object.");
+        }
+
+        $cells = $summaryRow['cells'] ?? null;
+        if (!is_array($cells) || $cells === []) {
+            throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} must include a non-empty cells object.");
+        }
+
+        foreach ($cells as $cellIndex => $cell) {
+            if (!is_numeric((string)$cellIndex)) {
+                throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell keys must be numeric column indexes.");
+            }
+
+            if (is_array($cell)) {
+                $type = trim((string)($cell['type'] ?? ''));
+                if ($type !== 'sum') {
+                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} type must be sum.");
+                }
+
+                if (!array_key_exists('column_index', $cell)) {
+                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} must include column_index.");
+                }
+
+                if (!is_int($cell['column_index']) && !ctype_digit((string)$cell['column_index'])) {
+                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} column_index must be an integer.");
+                }
+
+                $columnIndex = (int)$cell['column_index'];
+                if ($columnIndex < 0 || $columnIndex > $maxColumnIndex) {
+                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} column_index is out of range.");
+                }
+
+                continue;
+            }
+
+            if (!is_scalar($cell) && $cell !== null) {
+                throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} must be a scalar, null, or a sum object.");
+            }
+        }
     }
 }
 

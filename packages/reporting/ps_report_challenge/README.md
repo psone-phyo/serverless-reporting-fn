@@ -9,7 +9,7 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - Reuse one dataset across many report sections
 - Generate CSV output with titles and spacing between sections
 - Support `table` and `group_summary` sections
-- Add total rows for columns marked with `"total": "sum"`
+- Add custom summary rows
 - Extract values from fields stored as JSON or PHP serialized data
 - Protect requests with IP whitelist and HMAC signature verification
 - Upload the generated CSV to R2
@@ -68,14 +68,18 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
       "columns": [
         { "key": "route", "header": "Route" },
         { "key": "ref_no", "header": "Ref No" },
-        { "key": "adult", "header": "Seat Qty", "total": "sum" },
-        { "key": "amount", "header": "Amount", "total": "sum" }
+        { "key": "adult", "header": "Seat Qty" },
+        { "key": "amount", "header": "Amount" }
       ],
-      "total_row": {
-        "enabled": true,
-        "label": "Total",
-        "label_column_index": 1
-      }
+      "summary_rows": [
+        {
+          "cells": {
+            "1": "Total",
+            "2": { "type": "sum", "column_index": 2 },
+            "3": { "type": "sum", "column_index": 3 }
+          }
+        }
+      ]
     }
   ]
 }
@@ -126,6 +130,35 @@ The `extract` feature:
 - supports `format` values `json`, `serialized`, or `auto`
 - picks the extraction path from `path_by_field.map`
 - returns `default` if the value cannot be resolved
+
+Summary row example:
+
+```json
+{
+  "type": "table",
+  "title": "Customer Table",
+  "source": "customers",
+  "columns": [
+    { "key": "name", "header": "Name" },
+    { "key": "mobile", "header": "Phone" },
+    { "key": "balance_amount", "header": "Balance" },
+    { "key": "used_amount", "header": "Used Amount" },
+    { "key": "balance_amount", "header": "Net Total", "subtract": ["used_amount"] }
+  ],
+  "summary_rows": [
+    {
+      "cells": {
+        "0": "Summary",
+        "2": { "type": "sum", "column_index": 2 },
+        "3": { "type": "sum", "column_index": 3 },
+        "4": { "type": "sum", "column_index": 4 }
+      }
+    }
+  ]
+}
+```
+
+For `group_summary` sections, use `aggregate: "sum"` on columns that should accumulate within each group.
 
 ## Authorization
 

@@ -53,9 +53,8 @@ function writeSectionToCsv($handle, array $section, array $rows): void
         fputcsv($handle, mapRowToCsvLine($row, $section['columns']));
     }
 
-    $totalConfig = normalizeTotalConfig($section);
-    if ($totalConfig['enabled']) {
-        fputcsv($handle, buildTotalRow($rows, $section['columns'], $totalConfig));
+    foreach (buildSummaryRows($rows, $section['columns'], $section['summary_rows'] ?? []) as $summaryRow) {
+        fputcsv($handle, $summaryRow);
     }
 }
 
@@ -110,46 +109,74 @@ function buildGroupSummaryRows(array $section, array $datasetRows): array
     return array_values($groups);
 }
 
-function normalizeTotalConfig(array $section): array
+function buildSummaryRows(array $rows, array $columns, array $summaryRowsConfig): array
 {
-    $config = $section['total_row'] ?? $section['totals'] ?? [];
-
-    return [
-        'enabled' => (bool)($config['enabled'] ?? false),
-        'label' => (string)($config['label'] ?? 'Total'),
-        'label_column_index' => isset($config['label_column_index']) ? (int)$config['label_column_index'] : 0,
-    ];
-}
-
-function buildTotalRow(array $rows, array $columns, array $totalConfig): array
-{
-    $line = array_fill(0, count($columns), '');
-    $labelIndex = count($columns) > 0 ? max(0, min(count($columns) - 1, $totalConfig['label_column_index'])) : 0;
-
-    if ($columns !== []) {
-        $line[$labelIndex] = $totalConfig['label'];
+    if ($summaryRowsConfig === []) {
+        return [];
     }
 
-    foreach ($columns as $index => $column) {
-        if (!isSummedColumn($column)) {
-            continue;
-        }
+    $summaryMetrics = buildSummaryMetrics($rows, $columns);
+    $output = [];
 
+    foreach ($summaryRowsConfig as $summaryRowConfig) {
+        $output[] = buildSummaryRow($summaryRowConfig, $columns, $summaryMetrics);
+    }
+
+    return $output;
+}
+
+function buildSummaryMetrics(array $rows, array $columns): array
+{
+    $sumByColumnIndex = [];
+
+    foreach ($columns as $index => $column) {
         $sum = 0;
 
         foreach ($rows as $row) {
             $sum += resolveColumnNumericValue($row, $column);
         }
 
-        $line[$index] = normalizeNumericOutput($sum);
+        $sumByColumnIndex[$index] = normalizeNumericOutput($sum);
+    }
+
+    return [
+        'sum_by_column_index' => $sumByColumnIndex,
+        'row_count' => count($rows),
+    ];
+}
+
+function buildSummaryRow(array $summaryRowConfig, array $columns, array $summaryMetrics): array
+{
+    $line = array_fill(0, count($columns), '');
+    $cells = $summaryRowConfig['cells'] ?? [];
+
+    foreach ($cells as $cellIndex => $cellValue) {
+        $targetIndex = (int)$cellIndex;
+        $line[$targetIndex] = resolveSummaryCellValue($cellValue, $summaryMetrics);
     }
 
     return $line;
 }
 
+function resolveSummaryCellValue($cellValue, array $summaryMetrics)
+{
+    if (!is_array($cellValue)) {
+        return formatCsvValue($cellValue);
+    }
+
+    $type = (string)($cellValue['type'] ?? '');
+
+    if ($type === 'sum') {
+        $columnIndex = (int)$cellValue['column_index'];
+        return $summaryMetrics['sum_by_column_index'][$columnIndex] ?? '0';
+    }
+
+    return '';
+}
+
 function isSummedColumn(array $column): bool
 {
-    return ($column['total'] ?? null) === 'sum';
+    return ($column['aggregate'] ?? null) === 'sum';
 }
 
 function toNumeric($value): float

@@ -49,7 +49,7 @@ The current PHP package supports these features:
 - Enum value mapping
 - Fallback field lookup
 - Conditional extraction from JSON or serialized data
-- Total rows for summed columns
+- Custom summary rows
 - File upload to Cloudflare R2
 - Optional SMTP email sending with the public report URL
 
@@ -117,7 +117,7 @@ Common section fields:
 - title
 - source
 - columns
-- total_row or totals
+- summary_rows
 
 table:
 
@@ -128,7 +128,7 @@ group_summary:
 
 - requires group_by
 - groups dataset rows by the value of the group_by field
-- summed columns accumulate values across rows in the same group
+- columns with `aggregate: "sum"` accumulate values across rows in the same group
 - non-summed columns keep the first non-empty resolved value found in the group
 
 
@@ -142,7 +142,7 @@ Common column fields seen in the code:
 - header
 - fallback
 - enum
-- total
+- aggregate
 - multiply
 - add
 - subtract
@@ -154,6 +154,8 @@ Validation rule:
 - add and subtract, if present, must be arrays
 - enum, if present, must be an object/array map
 - extract is optional and only needed for columns that read from encoded JSON/serialized fields
+- total is no longer supported
+- aggregate currently supports only `sum`, mainly for `group_summary`
 
 
 How extract Works
@@ -386,36 +388,33 @@ Output formatting:
 - decimals are written with 2 digits like 25.50
 
 
-Total Rows
-----------
-A column is included in totals only when:
-
-- "total": "sum"
+Summary Rows
+------------
+The current summary API is `summary_rows`.
 
 Example:
 
 {
-  "key": "amount",
-  "header": "Amount",
-  "total": "sum"
-}
-
-Section total row config:
-
-{
-  "total_row": {
-    "enabled": true,
-    "label": "Total",
-    "label_column_index": 1
-  }
+  "summary_rows": [
+    {
+      "cells": {
+        "0": "Summary",
+        "2": { "type": "sum", "column_index": 2 },
+        "3": { "type": "sum", "column_index": 3 },
+        "4": { "type": "sum", "column_index": 4 }
+      }
+    }
+  ]
 }
 
 Behavior:
 
-- total_row and totals are both accepted as config names
-- enabled must be true to write a totals row
-- label is placed at label_column_index
-- only columns marked total=sum are summed
+- each summary row is written after the section data rows
+- `cells` keys are the target CSV column positions for that summary row
+- literal scalar values are written directly
+- `{ "type": "sum", "column_index": N }` sums the rendered section column at index `N`
+- summary metrics are calculated once per section and reused across all summary rows
+- `total_row`, `totals`, and `columns[].total` are no longer supported
 
 
 Does the Current Project Support Concat?
