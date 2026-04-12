@@ -10,6 +10,7 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - Generate CSV output with titles and spacing between sections
 - Support `table` and `group_summary` sections
 - Add total rows for columns marked with `"total": "sum"`
+- Extract values from fields stored as JSON or PHP serialized data
 - Protect requests with IP whitelist and HMAC signature verification
 - Upload the generated CSV to R2
 - Optionally email the public report URL through SMTP, including Brevo SMTP
@@ -18,6 +19,7 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 
 - Only `format: "csv"` is supported
 - Only `table` and `group_summary` section types are supported
+- String concat columns are not supported
 - Database connection uses MySQL through PDO
 - AWS SDK must be installed with Composer for R2 upload to work
 - This function is synchronous
@@ -90,6 +92,40 @@ Optional mail block:
   }
 }
 ```
+
+Extract column example:
+
+```json
+{
+  "type": "table",
+  "title": "Vehicle Report",
+  "source": "bookings",
+  "columns": [
+    {
+      "header": "Vehicle Plate",
+      "extract": {
+        "source_field": "informations",
+        "format": "auto",
+        "path_by_field": {
+          "field": "payment_method",
+          "map": {
+            "offline_sale": "Bus Number Plate",
+            "account": "Vehicle Plate"
+          }
+        },
+        "default": "-"
+      }
+    }
+  ]
+}
+```
+
+The `extract` feature:
+
+- reads from `source_field`
+- supports `format` values `json`, `serialized`, or `auto`
+- picks the extraction path from `path_by_field.map`
+- returns `default` if the value cannot be resolved
 
 ## Authorization
 

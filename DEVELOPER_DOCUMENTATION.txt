@@ -48,6 +48,7 @@ The current PHP package supports these features:
   - subtract
 - Enum value mapping
 - Fallback field lookup
+- Conditional extraction from JSON or serialized data
 - Total rows for summed columns
 - File upload to Cloudflare R2
 - Optional SMTP email sending with the public report URL
@@ -133,7 +134,7 @@ group_summary:
 
 Columns
 -------
-A column can be a direct field column or a computed numeric column.
+A column can be a direct field column, a computed numeric column, or an extract column.
 
 Common column fields seen in the code:
 
@@ -145,12 +146,61 @@ Common column fields seen in the code:
 - multiply
 - add
 - subtract
+- extract
 
 Validation rule:
 
-- a column must define key OR multiply
+- a column must define key OR multiply OR extract
 - add and subtract, if present, must be arrays
 - enum, if present, must be an object/array map
+- extract is optional and only needed for columns that read from encoded JSON/serialized fields
+
+
+How extract Works
+-----------------
+extract is used to read a value from a field that may contain either JSON text or PHP serialized data.
+
+The current supported shape is:
+
+{
+  "header": "Vehicle Plate",
+  "extract": {
+    "source_field": "informations",
+    "format": "auto",
+    "path_by_field": {
+      "field": "payment_method",
+      "map": {
+        "offline_sale": "Bus Number Plate",
+        "account": "Vehicle Plate"
+      }
+    },
+    "default": "-"
+  }
+}
+
+Behavior:
+
+- source_field tells the builder which column contains the encoded payload
+- format may be:
+  - "json"
+  - "serialized"
+  - "auto"
+- "json" means decode JSON only
+- "serialized" means decode PHP serialized text only
+- "auto" tries JSON first, then PHP unserialize
+- path_by_field.field tells the builder which row field decides the extraction path
+- path_by_field.map selects the path using that field's value
+- default is returned when decoding fails, no map entry matches, or the path does not exist
+
+Example:
+
+- if payment_method = offline_sale, extract path "Bus Number Plate"
+- if payment_method = account, extract path "Vehicle Plate"
+
+Path rules:
+
+- dot paths are supported for nested structures
+- plain keys with spaces are also supported, for example "Bus Number Plate"
 
 
 How Direct Field Columns Work

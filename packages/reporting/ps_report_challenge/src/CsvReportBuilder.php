@@ -192,6 +192,10 @@ function formatCsvValue($value)
 
 function resolveColumnDisplayValue(array $row, array $column)
 {
+    if (isset($column['extract']) && is_array($column['extract'])) {
+        return resolveExtractColumnValue($row, $column['extract']);
+    }
+
     if (hasColumnCalculation($column)) {
         return normalizeNumericOutput(resolveColumnNumericValue($row, $column));
     }
@@ -284,4 +288,148 @@ function getColumnStorageKey(array $column): string
     }
 
     return trim((string)($column['header'] ?? 'column'));
+}
+
+function resolveExtractColumnValue(array $row, array $extract)
+{
+    $default = $extract['default'] ?? '';
+    $sourceField = trim((string)($extract['source_field'] ?? ''));
+    $format = trim((string)($extract['format'] ?? 'auto'));
+
+    if ($sourceField === '') {
+        return $default;
+    }
+
+    $payload = resolveFieldValue($row, $sourceField, null);
+    if (!is_scalar($payload) || trim((string)$payload) === '') {
+        return $default;
+    }
+
+    $decoded = decodeExtractPayloadByFormat((string)$payload, $format);
+    if ($decoded === null) {
+        return $default;
+    }
+
+    $pathByField = $extract['path_by_field'] ?? null;
+    if (!is_array($pathByField)) {
+        return $default;
+    }
+
+    $selectorField = trim((string)($pathByField['field'] ?? ''));
+    $map = $pathByField['map'] ?? null;
+    if ($selectorField === '' || !is_array($map)) {
+        return $default;
+    }
+
+    $selectorValue = resolveFieldValue($row, $selectorField, null);
+    $resolvedPath = resolveExtractPathFromMap($map, $selectorValue);
+    if ($resolvedPath === null) {
+        return $default;
+    }
+
+    $resolvedValue = resolveDataPathValue($decoded, $resolvedPath);
+
+    if ($resolvedValue === null || $resolvedValue === '') {
+        return $default;
+    }
+
+    return $resolvedValue;
+}
+
+function decodeExtractPayloadByFormat(string $payload, string $format)
+{
+    $trimmed = trim($payload);
+
+    if ($trimmed === '') {
+        return null;
+    }
+
+    if ($format === 'json') {
+        return decodeJsonPayload($trimmed);
+    }
+
+    if ($format === 'serialized') {
+        return decodeSerializedPayload($payload);
+    }
+
+    $json = decodeJsonPayload($trimmed);
+    if ($json !== null) {
+        return $json;
+    }
+
+    return decodeSerializedPayload($payload);
+}
+
+function decodeJsonPayload(string $payload)
+{
+    $decoded = json_decode($payload, true);
+
+    return json_last_error() === JSON_ERROR_NONE ? $decoded : null;
+}
+
+function decodeSerializedPayload(string $payload)
+{
+    $decoded = @unserialize($payload, ['allowed_classes' => false]);
+
+    if ($decoded === false && trim($payload) !== 'b:0;') {
+        return null;
+    }
+
+    return $decoded;
+}
+
+function resolveExtractPathFromMap(array $map, $selectorValue): ?string
+{
+    if ($selectorValue === null) {
+        return null;
+    }
+
+    $lookupKeys = [];
+
+    if (is_bool($selectorValue)) {
+        $lookupKeys[] = (string)(int)$selectorValue;
+    }
+
+    if (is_scalar($selectorValue)) {
+        $lookupKeys[] = (string)$selectorValue;
+    }
+
+    foreach ($lookupKeys as $lookupKey) {
+        if (array_key_exists($lookupKey, $map)) {
+            $path = trim((string)$map[$lookupKey]);
+            return $path !== '' ? $path : null;
+        }
+    }
+
+    return null;
+}
+
+function resolveDataPathValue($data, string $path)
+{
+    if ($path === '') {
+        return null;
+    }
+
+    $segments = explode('.', $path);
+    $current = $data;
+
+    foreach ($segments as $segment) {
+        if ($segment === '') {
+            return null;
+        }
+
+        if (is_array($current) && array_key_exists($segment, $current)) {
+            $current = $current[$segment];
+            continue;
+        }
+
+        if (is_object($current) && isset($current->{$segment})) {
+            $current = $current->{$segment};
+            continue;
+        }
+
+        return null;
+    }
+
+    return $current;
 }

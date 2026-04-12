@@ -212,9 +212,10 @@ function validateReportRequest(array $request): void
 
             $hasKey = isset($column['key']) && trim((string)$column['key']) !== '';
             $hasMultiply = isset($column['multiply']) && is_array($column['multiply']) && count($column['multiply']) >= 2;
+            $hasExtract = isset($column['extract']) && is_array($column['extract']);
 
-            if (!$hasKey && !$hasMultiply) {
-                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} must define key or multiply.");
+            if (!$hasKey && !$hasMultiply && !$hasExtract) {
+                throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} must define key, multiply, or extract.");
             }
 
             foreach (['add', 'subtract'] as $operationKey) {
@@ -225,6 +226,10 @@ function validateReportRequest(array $request): void
 
             if (isset($column['enum']) && !is_array($column['enum'])) {
                 throw new InvalidArgumentException("Column at section {$index}, index {$columnIndex} field enum must be an object.");
+            }
+
+            if ($hasExtract) {
+                validateColumnExtractConfig($column['extract'], $index, $columnIndex);
             }
         }
 
@@ -240,6 +245,47 @@ function validateReportRequest(array $request): void
 
     if (isset($request['mail'])) {
         validateMailRequest($request['mail']);
+    }
+}
+
+function validateColumnExtractConfig(array $extract, int $sectionIndex, int $columnIndex): void
+{
+    $sourceField = trim((string)($extract['source_field'] ?? ''));
+    if ($sourceField === '') {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.source_field is required.");
+    }
+
+    $format = trim((string)($extract['format'] ?? 'auto'));
+    if (!in_array($format, ['json', 'serialized', 'auto'], true)) {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.format must be one of: json, serialized, auto.");
+    }
+
+    if (!isset($extract['path_by_field']) || !is_array($extract['path_by_field'])) {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field is required.");
+    }
+
+    $pathByField = $extract['path_by_field'];
+    $field = trim((string)($pathByField['field'] ?? ''));
+    if ($field === '') {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.field is required.");
+    }
+
+    if (!isset($pathByField['map']) || !is_array($pathByField['map']) || $pathByField['map'] === []) {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map must be a non-empty object.");
+    }
+
+    foreach ($pathByField['map'] as $matchValue => $path) {
+        if (!is_scalar($matchValue) || trim((string)$matchValue) === '') {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map keys must be non-empty strings.");
+        }
+
+        if (!is_scalar($path) || trim((string)$path) === '') {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map values must be non-empty strings.");
+        }
+    }
+
+    if (isset($extract['default']) && !is_scalar($extract['default']) && $extract['default'] !== null) {
+        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.default must be a scalar or null.");
     }
 }
 
