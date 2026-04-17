@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-function buildCsvReport(string $filePath, array $request, array $datasets): void
+function buildCsvReport(string $filePath, array $request, PDO $pdo): array
 {
     $handle = fopen($filePath, 'wb');
 
@@ -10,10 +10,18 @@ function buildCsvReport(string $filePath, array $request, array $datasets): void
         throw new RuntimeException('Unable to create CSV file.');
     }
 
+    $datasetCounts = [];
+
     try {
         foreach ($request['sections'] as $index => $section) {
-            $rows = buildSectionRows($section, $datasets[$section['source']] ?? []);
-            writeSectionToCsv($handle, $section, $rows);
+            $sourceName = (string)$section['source'];
+            $dataset = $request['datasets'][$sourceName] ?? null;
+
+            if (!is_array($dataset)) {
+                throw new RuntimeException("Dataset [{$sourceName}] not found for section.");
+            }
+
+            $datasetCounts[$sourceName] = writeSectionToCsv($handle, $section, $pdo, $dataset);
 
             if ($index < count($request['sections']) - 1) {
                 fputcsv($handle, []);
@@ -23,20 +31,11 @@ function buildCsvReport(string $filePath, array $request, array $datasets): void
     } finally {
         fclose($handle);
     }
+
+    return $datasetCounts;
 }
 
-function buildSectionRows(array $section, array $datasetRows): array
-{
-    $type = (string)($section['type'] ?? 'table');
-
-    if ($type === 'group_summary') {
-        return buildGroupSummaryRows($section, $datasetRows);
-    }
-
-    return array_values($datasetRows);
-}
-
-function writeSectionToCsv($handle, array $section, array $rows): void
+function writeSectionToCsv($handle, array $section, PDO $pdo, array $dataset): int
 {
     $title = trim((string)($section['title'] ?? ''));
     if ($title !== '') {
@@ -49,13 +48,37 @@ function writeSectionToCsv($handle, array $section, array $rows): void
     }
     fputcsv($handle, $headers);
 
-    foreach ($rows as $row) {
-        fputcsv($handle, mapRowToCsvLine($row, $section['columns']));
+    $type = (string)($section['type'] ?? 'table');
+
+    if ($type === 'group_summary') {
+        return writeGroupSummarySectionToCsv($handle, $section, $pdo, $dataset);
     }
 
-    foreach (buildSummaryRows($rows, $section['columns'], $section['summary_rows'] ?? []) as $summaryRow) {
+    return writeTableSectionToCsv($handle, $section, $pdo, $dataset);
+}
+
+function writeTableSectionToCsv($handle, array $section, PDO $pdo, array $dataset): int
+{
+    $stmt = executeDatasetStatement($pdo, $dataset);
+    $columns = $section['columns'];
+    $summaryMetrics = initializeSummaryMetrics($columns);
+    $rowCount = 0;
+
+    try {
+        while (($row = $stmt->fetch()) !== false) {
+            fputcsv($handle, mapRowToCsvLine($row, $columns));
+            updateSummaryMetrics($summaryMetrics, $row, $columns);
+            $rowCount++;
+        }
+    } finally {
+        $stmt->closeCursor();
+    }
+
+    foreach (buildSummaryRowsFromMetrics($columns, $section['summary_rows'] ?? [], $summaryMetrics) as $summaryRow) {
         fputcsv($handle, $summaryRow);
     }
+
+    return $rowCount;
 }
 
 function mapRowToCsvLine(array $row, array $columns): array
@@ -69,44 +92,65 @@ function mapRowToCsvLine(array $row, array $columns): array
     return $line;
 }
 
-function buildGroupSummaryRows(array $section, array $datasetRows): array
+function writeGroupSummarySectionToCsv($handle, array $section, PDO $pdo, array $dataset): int
+{
+    $stmt = executeDatasetStatement($pdo, $dataset);
+    $datasetRowCount = 0;
+    $groupedRows = [];
+
+    try {
+        while (($row = $stmt->fetch()) !== false) {
+            accumulateGroupSummaryRow($groupedRows, $section, $row);
+            $datasetRowCount++;
+        }
+    } finally {
+        $stmt->closeCursor();
+    }
+
+    $rows = array_values($groupedRows);
+    foreach ($rows as $row) {
+        fputcsv($handle, mapRowToCsvLine($row, $section['columns']));
+    }
+
+    foreach (buildSummaryRows($rows, $section['columns'], $section['summary_rows'] ?? []) as $summaryRow) {
+        fputcsv($handle, $summaryRow);
+    }
+
+    return $datasetRowCount;
+}
+
+function accumulateGroupSummaryRow(array &$groups, array $section, array $row): void
 {
     $groupBy = (string)$section['group_by'];
     $columns = $section['columns'];
-    $groups = [];
+    $groupKey = (string)($row[$groupBy] ?? '');
 
-    foreach ($datasetRows as $row) {
-        $groupKey = (string)($row[$groupBy] ?? '');
-
-        if (!isset($groups[$groupKey])) {
-            $groups[$groupKey] = [];
-
-            foreach ($columns as $column) {
-                $columnKey = getColumnStorageKey($column);
-                $groups[$groupKey][$columnKey] = isSummedColumn($column)
-                    ? 0
-                    : resolveColumnDisplayValue($row, $column);
-            }
-        }
+    if (!isset($groups[$groupKey])) {
+        $groups[$groupKey] = [];
 
         foreach ($columns as $column) {
             $columnKey = getColumnStorageKey($column);
-
-            if (isSummedColumn($column)) {
-                $groups[$groupKey][$columnKey] += resolveColumnNumericValue($row, $column);
-                continue;
-            }
-
-            if (($groups[$groupKey][$columnKey] ?? '') === '') {
-                $resolvedValue = resolveColumnDisplayValue($row, $column);
-                if ($resolvedValue !== '' && $resolvedValue !== null) {
-                    $groups[$groupKey][$columnKey] = $resolvedValue;
-                }
-            }
+            $groups[$groupKey][$columnKey] = isSummedColumn($column)
+                ? 0
+                : resolveColumnDisplayValue($row, $column);
         }
     }
 
-    return array_values($groups);
+    foreach ($columns as $column) {
+        $columnKey = getColumnStorageKey($column);
+
+        if (isSummedColumn($column)) {
+            $groups[$groupKey][$columnKey] += resolveColumnNumericValue($row, $column);
+            continue;
+        }
+
+        if (($groups[$groupKey][$columnKey] ?? '') === '') {
+            $resolvedValue = resolveColumnDisplayValue($row, $column);
+            if ($resolvedValue !== '' && $resolvedValue !== null) {
+                $groups[$groupKey][$columnKey] = $resolvedValue;
+            }
+        }
+    }
 }
 
 function buildSummaryRows(array $rows, array $columns, array $summaryRowsConfig): array
@@ -127,22 +171,61 @@ function buildSummaryRows(array $rows, array $columns, array $summaryRowsConfig)
 
 function buildSummaryMetrics(array $rows, array $columns): array
 {
+    $summaryMetrics = initializeSummaryMetrics($columns);
+
+    foreach ($rows as $row) {
+        updateSummaryMetrics($summaryMetrics, $row, $columns);
+    }
+
+    return finalizeSummaryMetrics($summaryMetrics);
+}
+
+function initializeSummaryMetrics(array $columns): array
+{
     $sumByColumnIndex = [];
 
     foreach ($columns as $index => $column) {
-        $sum = 0;
-
-        foreach ($rows as $row) {
-            $sum += resolveColumnNumericValue($row, $column);
-        }
-
-        $sumByColumnIndex[$index] = normalizeNumericOutput($sum);
+        $sumByColumnIndex[$index] = 0.0;
     }
 
     return [
         'sum_by_column_index' => $sumByColumnIndex,
-        'row_count' => count($rows),
+        'row_count' => 0,
     ];
+}
+
+function updateSummaryMetrics(array &$summaryMetrics, array $row, array $columns): void
+{
+    foreach ($columns as $index => $column) {
+        $summaryMetrics['sum_by_column_index'][$index] += resolveColumnNumericValue($row, $column);
+    }
+
+    $summaryMetrics['row_count']++;
+}
+
+function finalizeSummaryMetrics(array $summaryMetrics): array
+{
+    foreach ($summaryMetrics['sum_by_column_index'] as $index => $sum) {
+        $summaryMetrics['sum_by_column_index'][$index] = normalizeNumericOutput($sum);
+    }
+
+    return $summaryMetrics;
+}
+
+function buildSummaryRowsFromMetrics(array $columns, array $summaryRowsConfig, array $summaryMetrics): array
+{
+    if ($summaryRowsConfig === []) {
+        return [];
+    }
+
+    $output = [];
+    $finalizedMetrics = finalizeSummaryMetrics($summaryMetrics);
+
+    foreach ($summaryRowsConfig as $summaryRowConfig) {
+        $output[] = buildSummaryRow($summaryRowConfig, $columns, $finalizedMetrics);
+    }
+
+    return $output;
 }
 
 function buildSummaryRow(array $summaryRowConfig, array $columns, array $summaryMetrics): array

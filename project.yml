@@ -16,14 +16,6 @@ packages:
           parameters: {}
           environment: {}
           annotations: {}
-          limits: {}
-        - name: ps_export_python
-          binary: false
-          main: ""
-          runtime: python:default
-          web: true
-          webSecure: false
-          parameters: {}
-          environment: {}
-          annotations: {}
-          limits: {}
+          limits:
+            timeout: 60000
+            memory: 1024

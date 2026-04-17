@@ -16,10 +16,17 @@ function createPdoConnection(): PDO
 
     $dsn = "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4";
 
-    return new PDO($dsn, $user, $password, [
+    $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    ];
+
+    // Stream large result sets instead of buffering the full query in memory.
+    if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+        $options[PDO::MYSQL_ATTR_USE_BUFFERED_QUERY] = false;
+    }
+
+    return new PDO($dsn, $user, $password, $options);
 }
 
 function executeDatasets(PDO $pdo, array $datasets): array
@@ -35,8 +42,15 @@ function executeDatasets(PDO $pdo, array $datasets): array
 
 function executeDataset(PDO $pdo, array $dataset): array
 {
+    $stmt = executeDatasetStatement($pdo, $dataset);
+
+    return $stmt->fetchAll();
+}
+
+function executeDatasetStatement(PDO $pdo, array $dataset): PDOStatement
+{
     $stmt = $pdo->prepare($dataset['sql']);
     $stmt->execute($dataset['bindings'] ?? []);
 
-    return $stmt->fetchAll();
+    return $stmt;
 }

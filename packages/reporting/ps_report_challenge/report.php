@@ -27,12 +27,10 @@ function main(array $args): array
         validateReportRequest($request);
 
         $pdo = createPdoConnection();
-        $datasets = executeDatasets($pdo, $request['datasets']);
-
         $fileName = buildOutputFileName($request);
         $filePath = '/tmp/' . uniqid('sql_csv_', true) . '_' . $fileName;
 
-        buildCsvReport($filePath, $request, $datasets);
+        $datasetCounts = buildCsvReport($filePath, $request, $pdo);
         $url = uploadReportToR2($filePath, $fileName);
         $mailResult = sendReportEmailsIfRequested($request, $fileName, $url);
 
@@ -40,7 +38,7 @@ function main(array $args): array
             'success' => true,
             'file' => $fileName,
             'url' => $url,
-            'dataset_counts' => buildDatasetCounts($datasets),
+            'dataset_counts' => $datasetCounts,
             'section_count' => count($request['sections']),
             'format' => $request['format'],
         ];
