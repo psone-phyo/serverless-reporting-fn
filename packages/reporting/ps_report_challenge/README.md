@@ -124,11 +124,32 @@ Extract column example:
 }
 ```
 
+Extract column with a fixed path:
+
+```json
+{
+  "type": "table",
+  "title": "Booking Report",
+  "source": "bookings",
+  "columns": [
+    {
+      "header": "Transaction Ref",
+      "extract": {
+        "source_field": "transaction",
+        "format": "json",
+        "path": "booking.TransactionReferenceNumber",
+        "default": "-"
+      }
+    }
+  ]
+}
+```
+
 The `extract` feature:
 
 - reads from `source_field`
 - supports `format` values `json`, `serialized`, or `auto`
-- picks the extraction path from `path_by_field.map`
+- resolves the extraction path from `path` directly, or from `path_by_field.map`
 - returns `default` if the value cannot be resolved
 
 Summary row example:

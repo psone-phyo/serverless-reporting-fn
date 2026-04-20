@@ -6,7 +6,7 @@ function createPdoConnection(): PDO
 {
     $host = getenv('DB_HOST') ?: '157.230.244.125';
     $port = getenv('DB_PORT') ?: '3306';
-    $database = getenv('DB_NAME') ?: 'shwemandalar';
+    $database = getenv('DB_NAME') ?: 'shwemandalar_report_test';
     $user = getenv('DB_USER') ?: 'serverless_user';
     $password = getenv('DB_PASSWORD') ?: 'Im!@robot';
 

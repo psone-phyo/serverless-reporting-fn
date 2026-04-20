@@ -289,8 +289,12 @@ function validateSummaryRowsConfig($summaryRows, array $columns, int $sectionInd
 
             if (is_array($cell)) {
                 $type = trim((string)($cell['type'] ?? ''));
-                if ($type !== 'sum') {
-                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} type must be sum.");
+                if (!in_array($type, ['sum', 'row_count'], true)) {
+                    throw new InvalidArgumentException("Section at index {$sectionIndex} summary_rows entry {$rowIndex} cell {$cellIndex} type must be sum or row_count.");
+                }
+
+                if ($type === 'row_count') {
+                    continue;
                 }
 
                 if (!array_key_exists('column_index', $cell)) {
@@ -328,27 +332,38 @@ function validateColumnExtractConfig(array $extract, int $sectionIndex, int $col
         throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.format must be one of: json, serialized, auto.");
     }
 
-    if (!isset($extract['path_by_field']) || !is_array($extract['path_by_field'])) {
-        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field is required.");
-    }
-
-    $pathByField = $extract['path_by_field'];
-    $field = trim((string)($pathByField['field'] ?? ''));
-    if ($field === '') {
-        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.field is required.");
-    }
-
-    if (!isset($pathByField['map']) || !is_array($pathByField['map']) || $pathByField['map'] === []) {
-        throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map must be a non-empty object.");
-    }
-
-    foreach ($pathByField['map'] as $matchValue => $path) {
-        if (!is_scalar($matchValue) || trim((string)$matchValue) === '') {
-            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map keys must be non-empty strings.");
+    $directPath = trim((string)($extract['path'] ?? ''));
+    if ($directPath !== '') {
+        if (isset($extract['path_by_field']) && !is_array($extract['path_by_field'])) {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field must be an object when provided.");
         }
 
-        if (!is_scalar($path) || trim((string)$path) === '') {
-            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map values must be non-empty strings.");
+        if (isset($extract['path']) && !is_scalar($extract['path'])) {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path must be a non-empty string.");
+        }
+    } else {
+        if (!isset($extract['path_by_field']) || !is_array($extract['path_by_field'])) {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field is required when extract.path is not provided.");
+        }
+
+        $pathByField = $extract['path_by_field'];
+        $field = trim((string)($pathByField['field'] ?? ''));
+        if ($field === '') {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.field is required.");
+        }
+
+        if (!isset($pathByField['map']) || !is_array($pathByField['map']) || $pathByField['map'] === []) {
+            throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map must be a non-empty object.");
+        }
+
+        foreach ($pathByField['map'] as $matchValue => $path) {
+            if (!is_scalar($matchValue) || trim((string)$matchValue) === '') {
+                throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map keys must be non-empty strings.");
+            }
+
+            if (!is_scalar($path) || trim((string)$path) === '') {
+                throw new InvalidArgumentException("Column at section {$sectionIndex}, index {$columnIndex} extract.path_by_field.map values must be non-empty strings.");
+            }
         }
     }
 

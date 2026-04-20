@@ -254,6 +254,10 @@ function resolveSummaryCellValue($cellValue, array $summaryMetrics)
         return $summaryMetrics['sum_by_column_index'][$columnIndex] ?? '0';
     }
 
+    if ($type === 'row_count') {
+        return (string)($summaryMetrics['row_count'] ?? 0);
+    }
+
     return '';
 }
 
@@ -418,6 +422,17 @@ function resolveExtractColumnValue(array $row, array $extract)
     $decoded = decodeExtractPayloadByFormat((string)$payload, $format);
     if ($decoded === null) {
         return $default;
+    }
+
+    $directPath = trim((string)($extract['path'] ?? ''));
+    if ($directPath !== '') {
+        $resolvedValue = resolveDataPathValue($decoded, $directPath);
+
+        if ($resolvedValue === null || $resolvedValue === '') {
+            return $default;
+        }
+
+        return $resolvedValue;
     }
 
     $pathByField = $extract['path_by_field'] ?? null;
