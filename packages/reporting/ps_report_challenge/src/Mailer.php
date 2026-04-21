@@ -73,35 +73,59 @@ function buildMailHtml(array $mailConfig, string $fileName, string $reportUrl): 
 {
     $customBody = trim((string)($mailConfig['body'] ?? ''));
 
-    $intro = $customBody !== ''
-        ? nl2br(htmlspecialchars($customBody, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
-        : 'Your report is ready.';
+    if ($customBody !== '') {
+        return renderMailTemplate($customBody, $fileName, $reportUrl);
+    }
 
-    $escapedFileName = htmlspecialchars($fileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $escapedUrl = htmlspecialchars($reportUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-    return '<p>' . $intro . '</p>'
-        . '<p>Report: <strong>' . $escapedFileName . '</strong></p>'
-        . '<p><a href="' . $escapedUrl . '">Download Report</a></p>';
+    return buildDefaultMailHtml($fileName, $reportUrl);
 }
 
 function buildMailText(array $mailConfig, string $fileName, string $reportUrl): string
 {
     $customBody = trim((string)($mailConfig['body'] ?? ''));
-    $lines = [];
 
-    if ($customBody !== '') {
-        $lines[] = $customBody;
-        $lines[] = '';
-    } else {
-        $lines[] = 'Your report is ready.';
-        $lines[] = '';
-    }
+    $lines = $customBody !== ''
+        ? extractTextLinesFromHtml($customBody)
+        : ['Your report is ready.', ''];
 
     $lines[] = 'Report: ' . $fileName;
     $lines[] = 'Download: ' . $reportUrl;
 
     return implode("\n", $lines);
+}
+
+function buildDefaultMailHtml(string $fileName, string $reportUrl): string
+{
+    $escapedFileName = htmlspecialchars($fileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $escapedUrl = htmlspecialchars($reportUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+    return '<p>Your report is ready.</p>'
+        . '<p>Report: <strong>' . $escapedFileName . '</strong></p>'
+        . '<p><a href="' . $escapedUrl . '">Download Report</a></p>';
+}
+
+function renderMailTemplate(string $template, string $fileName, string $reportUrl): string
+{
+    $replacements = [
+        '{{url}}' => htmlspecialchars($reportUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        '{{file_name}}' => htmlspecialchars($fileName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+    ];
+
+    return strtr($template, $replacements);
+}
+
+function extractTextLinesFromHtml(string $html): array
+{
+    $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $text = preg_replace("/\r\n|\r/", "\n", $text) ?? $text;
+    $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+    $text = trim($text);
+
+    if ($text === '') {
+        return [];
+    }
+
+    return [$text, ''];
 }
 
 function sendReportEmailWithSmtp(array $recipients, string $subject, string $htmlContent, string $textContent): void
