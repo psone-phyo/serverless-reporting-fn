@@ -26,7 +26,7 @@ function main(array $args): array
         $request = parseReportRequest($args);
         validateReportRequest($request);
 
-        $pdo = createPdoConnection();
+        $pdo = createPdoConnection($request['project'] ?? null);
         $fileName = buildOutputFileName($request);
         $filePath = '/tmp/' . uniqid('sql_csv_', true) . '_' . $fileName;
 

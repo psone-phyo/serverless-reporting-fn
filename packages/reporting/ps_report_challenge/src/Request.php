@@ -59,7 +59,7 @@ function extractBusinessPayload(array $payload): array
         return extractBusinessPayload($payload['request']);
     }
 
-    $allowedKeys = ['file_name', 'format', 'datasets', 'sections', 'mail'];
+    $allowedKeys = ['file_name', 'format', 'datasets', 'sections', 'mail', 'project'];
     $filtered = [];
 
     foreach ($allowedKeys as $key) {
@@ -164,6 +164,10 @@ function extractClientIp(array $args): ?string
 
 function validateReportRequest(array $request): void
 {
+    if (isset($request['project']) && (!is_scalar($request['project']) || trim((string)$request['project']) === '')) {
+        throw new InvalidArgumentException('project must be a non-empty string when provided.');
+    }
+
     if (!isset($request['datasets']) || !is_array($request['datasets']) || $request['datasets'] === []) {
         throw new InvalidArgumentException('Request must include at least one dataset.');
     }
