@@ -7,6 +7,7 @@ if (file_exists($autoloadPath)) {
     require_once $autoloadPath;
 }
 
+require_once __DIR__ . '/src/Environment.php';
 require_once __DIR__ . '/src/Http.php';
 require_once __DIR__ . '/src/Authorization.php';
 require_once __DIR__ . '/src/Request.php';

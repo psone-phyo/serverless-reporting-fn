@@ -6,3 +6,11 @@ node_modules
 package-lock.json
 .DS_Store
 .codex
+.env
+.env.*
+!.env.example
+.env
+.env.*
+!.env.example
+packages/reporting/ps_report_challenge/vendor/
+__deployer__.zip

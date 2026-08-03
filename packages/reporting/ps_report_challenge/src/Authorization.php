@@ -33,7 +33,7 @@ function authorizeReportRequest(array $args): void
 
 function enforceIpWhitelist(array $args): void
 {
-    $allowedIps = trim((string)(getenv('ALLOWED_IPS') ?: '*'));
+    $allowedIps = trim(requiredEnvironmentVariable('ALLOWED_IPS'));
 
     if ($allowedIps === '*' || $allowedIps === '') {
         return;
@@ -54,11 +54,7 @@ function enforceIpWhitelist(array $args): void
 
 function verifyRequestSignature(array $args): void
 {
-    $secret = (string)(getenv('REPORT_SIGNATURE_SECRET') ?: 'secret');
-
-    if ($secret === '') {
-        throw new RuntimeException('REPORT_SIGNATURE_SECRET is not configured.');
-    }
+    $secret = requiredEnvironmentVariable('REPORT_SIGNATURE_SECRET');
 
     $headers = extractRequestHeaders($args);
     $signature = getHeaderValue($headers, 'x-signature');
@@ -73,7 +69,7 @@ function verifyRequestSignature(array $args): void
     }
 
     $requestTimestamp = parseSignatureTimestamp($timestampHeader);
-    $ttlSeconds = max(1, (int)(getenv('REPORT_SIGNATURE_TTL_SECONDS') ?: 300));
+    $ttlSeconds = max(1, (int)requiredEnvironmentVariable('REPORT_SIGNATURE_TTL_SECONDS'));
     $nowTimestamp = time();
     $ageSeconds = abs($nowTimestamp - $requestTimestamp);
 
@@ -108,7 +104,7 @@ function parseSignatureTimestamp(string $timestampHeader): int
 
 function shouldExposeSignatureDebug(): bool
 {
-    $value = strtolower(trim((string)(getenv('REPORT_SIGNATURE_DEBUG') ?: 'true')));
+    $value = strtolower(trim((string)(getenv('REPORT_SIGNATURE_DEBUG') ?: 'false')));
 
     return in_array($value, ['1', 'true', 'yes', 'on'], true);
 }

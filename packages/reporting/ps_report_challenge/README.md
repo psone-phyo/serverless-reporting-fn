@@ -26,11 +26,8 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 
 ## Required Environment Variables
 
-- `DB_HOST`
-- `DB_PORT`
-- `DB_NAME`
-- `DB_USER`
-- `DB_PASSWORD`
+- `PROJECTS` and one uppercase `<PROJECT>_DB` variable per allowed project, or
+  the default `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`
 - `R2_BUCKET`
 - `R2_ENDPOINT`
 - `R2_ACCESS_KEY`
@@ -39,6 +36,10 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - `ALLOWED_IPS`
 - `REPORT_SIGNATURE_SECRET`
 - `REPORT_SIGNATURE_TTL_SECONDS`
+- `REPORT_SIGNATURE_DEBUG` (optional; defaults to `false`)
+
+The following are required only when a request includes a `mail` block:
+
 - `MAIL_HOST`
 - `MAIL_PORT`
 - `MAIL_USERNAME`
@@ -47,6 +48,30 @@ This serverless PHP function accepts a JSON request in the `onesql_different_sty
 - `MAIL_FROM_ADDRESS`
 - `MAIL_FROM_NAME`
 - `MAIL_SMTP_DEBUG`
+
+Copy the root `.env.example` to `.env`, replace every placeholder, and keep
+`.env` out of Git. For multiple databases, use:
+
+```text
+PROJECTS=abc|another_project
+ABC_DB=host=db.example.com;port=3306;database=abc_reporting;user=report_reader;password=replace_me
+ANOTHER_PROJECT_DB=host=db2.example.com;port=3306;database=another_reporting;user=report_reader;password=replace_me
+```
+
+`|` separates names in `PROJECTS`. A database string uses semicolons between
+named fields. Passwords may contain `=`, but must not contain `;` in this format.
+Select the connection in the request with `"project": "abc"`. If `project` is
+omitted, the five default `DB_*` variables are used.
+
+Deploy the runtime variables from the project root with:
+
+```bash
+doctl serverless deploy . --remote-build --env .env
+```
+
+`R2_ENDPOINT` is the account S3 endpoint and must not include the bucket name.
+`R2_PUBLIC_URL` is the bucket's R2.dev URL or custom public domain; generated
+file names are appended directly to it.
 
 ## Request Shape
 

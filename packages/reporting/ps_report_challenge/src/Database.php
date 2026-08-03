@@ -8,7 +8,7 @@ function createPdoConnection($project = null): PDO
 
     // Allow an optional project-specific DB connection when configured.
     if ($project !== '') {
-        $projects = getenv('PROJECTS') ?: '';
+        $projects = requiredEnvironmentVariable('PROJECTS');
         $allowedProjects = array_filter(array_map('trim', explode('|', $projects)));
         $exists = in_array($project, $allowedProjects, true);
 
@@ -16,25 +16,19 @@ function createPdoConnection($project = null): PDO
             throw new RuntimeException("Unknown project '{$project}'.");
         }
 
-        $dbString = getenv(strtoupper($project) . '_DB') ?: '';
-        if ($dbString === '') {
-            throw new RuntimeException("Database environment variable for project '{$project}' is not configured.");
-        }
+        $projectVariable = strtoupper($project) . '_DB';
+        $dbString = requiredEnvironmentVariable($projectVariable);
 
         $config = extractFromDbString($dbString);
         $dsn = "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=utf8mb4";
         $user = $config['user'];
         $password = $config['password'];
     } else {
-        $host = getenv('DB_HOST') ?: '157.230.244.125';
-        $port = getenv('DB_PORT') ?: '3306';
-        $database = getenv('DB_NAME') ?: 'shwemandalar_report_test';
-        $user = getenv('DB_USER') ?: 'serverless_user';
-        $password = getenv('DB_PASSWORD') ?: 'Im!@robot';
-
-        if ($database === '' || $user === '') {
-            throw new RuntimeException('Database environment variables are not configured.');
-        }
+        $host = requiredEnvironmentVariable('DB_HOST');
+        $port = requiredEnvironmentVariable('DB_PORT');
+        $database = requiredEnvironmentVariable('DB_NAME');
+        $user = requiredEnvironmentVariable('DB_USER');
+        $password = requiredEnvironmentVariable('DB_PASSWORD');
 
         $dsn = "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4";
     }
@@ -82,9 +76,30 @@ function extractFromDbString(string $dbString): array
 {
     $parts = explode(';', $dbString);
     $config = [];
+
     foreach ($parts as $part) {
-        list($key, $value) = explode('=', $part);
-        $config[$key] = $value;
+        $part = trim($part);
+        if ($part === '') {
+            continue;
+        }
+
+        if (strpos($part, '=') === false) {
+            throw new RuntimeException('Invalid project database string. Use key=value pairs separated by semicolons.');
+        }
+
+        list($key, $value) = explode('=', $part, 2);
+        $config[trim($key)] = trim($value);
     }
+
+    foreach (['host', 'port', 'database', 'user', 'password'] as $key) {
+        if (!array_key_exists($key, $config) || $config[$key] === '') {
+            throw new RuntimeException("Project database string is missing [{$key}].");
+        }
+    }
+
+    if (!ctype_digit((string)$config['port'])) {
+        throw new RuntimeException('Project database port must be numeric.');
+    }
+
     return $config;
 }

@@ -134,17 +134,13 @@ function sendReportEmailWithSmtp(array $recipients, string $subject, string $htm
         throw new RuntimeException('phpmailer/phpmailer is required. Run composer install for this function package.');
     }
 
-    $host = trim((string)(getenv('MAIL_HOST') ?: 'smtp-relay.brevo.com'));
+    $host = trim(requiredEnvironmentVariable('MAIL_HOST'));
     $port = (int)(getenv('MAIL_PORT') ?: 587);
-    $username = trim((string)(getenv('MAIL_USERNAME') ?: '8f76de001@smtp-brevo.com'));
-    $password = (string)(getenv('MAIL_PASSWORD') ?: 'bskefLpgWbPzmjd');
+    $username = trim(requiredEnvironmentVariable('MAIL_USERNAME'));
+    $password = requiredEnvironmentVariable('MAIL_PASSWORD');
     $encryption = strtolower(trim((string)(getenv('MAIL_ENCRYPTION') ?: 'tls')));
-    $fromEmail = trim((string)(getenv('MAIL_FROM_ADDRESS') ?: getenv('BREVO_SENDER_EMAIL') ?: 'pyaesonephyo@official-crystal.com'));
-    $fromName = trim((string)(getenv('MAIL_FROM_NAME') ?: getenv('BREVO_SENDER_NAME') ?: 'Report Service'));
-
-    if ($host === '' || $username === '' || $password === '' || $fromEmail === '') {
-        throw new RuntimeException('SMTP environment variables are not fully configured.');
-    }
+    $fromEmail = trim(requiredEnvironmentVariable('MAIL_FROM_ADDRESS'));
+    $fromName = trim((string)(getenv('MAIL_FROM_NAME') ?: 'Report Service'));
 
     try {
         $mailer = new PHPMailer(true);
